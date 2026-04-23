@@ -1,8 +1,8 @@
 # Projeto Final 0636 / 0638 - nabos.local
 
-Conjunto de scripts PowerShell e Bash que automatizam a (re)construcao do laboratorio documentado no relatorio tecnico de 23 de abril de 2026.
+Conjunto de scripts PowerShell e Bash que automatizam a (re)construcao do laboratório documentado no relatório técnico de 23 de abril de 2026.
 
-**Nao e uma ferramenta "1-click install":** varios passos exigem reboots, installers GUI (SQL, DPM, WAC) e execucao em VMs diferentes. Estes scripts automatizam o que `e` automatizavel e indicam pontos de paragem claros onde e preciso intervencao manual.
+**Nao é uma ferramenta "1-click install":** varios passos exigem reboots, installers GUI (SQL, DPM, WAC) e execução em VMs diferentes. Estes scripts automatizam o que `é` automatizavel e indicam pontos de paragem claros onde é preciso intervenção manual.
 
 ## Estrutura
 
@@ -40,7 +40,7 @@ ProjetoFinal/
 
 ## Infraestrutura alvo
 
-| VM     | OS                   | IP           | Funcao principal                                    |
+| VM     | OS                   | IP           | Função principal                                    |
 |--------|----------------------|--------------|----------------------------------------------------|
 | DC01   | Windows Server 2025  | 172.16.0.10  | AD DS + DNS + NAT Gateway (dual NIC)               |
 | DHCP01 | Windows Server 2025  | 172.16.0.20  | DHCP Server                                         |
@@ -48,7 +48,7 @@ ProjetoFinal/
 | BKP01  | Windows Server 2025  | 172.16.0.40  | DPM 2022 + SQL 2022 Dev + File Server + FSRM + WAC |
 | ZBX01  | Ubuntu 22.04 LTS     | 172.16.0.50  | Zabbix 7.0 via Docker                              |
 
-Dominio: **nabos.local** (NetBIOS: NABOS). Sub-rede interna unica 172.16.0.0/24, NAT via DC01 para a rede externa.
+Domínio: **nabos.local** (NetBIOS: NABOS). Sub-rede interna única 172.16.0.0/24, NAT via DC01 para a rede externa.
 
 ## Como usar
 
@@ -56,15 +56,15 @@ Uma vez no host:
 ```powershell
 .\Scripts\Deploy-All.ps1
 ```
-Isto **imprime** o runbook ordenado. Seguir os passos, correndo cada script na VM correta. Todos os scripts sao idempotentes - correr duas vezes e seguro.
+Isto **imprime** o runbook ordenado. Seguir os passos, correndo cada script na VM correta. Todos os scripts são idempotentes - correr duas vezes é seguro.
 
 ## Premissas
 
-- O `LabConfig.psd1` e a fonte unica de verdade. Alterar aqui (IPs, passwords, nomes) antes de executar qualquer script.
-- Passwords em claro no config sao **apropriadas para lab** apenas. Em producao usa-se `SecretStore` ou Key Vault.
+- O `LabConfig.psd1` é a única de verdade. Alterar aqui (IPs, passwords, nomes) antes de executar qualquer script.
+- Passwords em claro no config são **apropriadas para lab** apenas. Em produção usa-se `SecretStore` ou Key Vault.
 - Instaladores GUI esperados pelos scripts de backup: ISO do SQL Server 2022 Developer, installer do DPM 2022, MSI do WAC.
 - .NET 3.5 (pre-req do DPM) requer a ISO do Windows Server 2025 montada para aceder a `D:\sources\sxs`.
 
-## Licenca / credito
+## Licença / Crédito
 
 Scripts adaptados a partir do plano inicial do grupo (v1.0, 13 abril 2026) para refletir a arquitetura entregue no relatorio tecnico (v2.0, 23 abril 2026). Grupo 1 - UC 0636/0638.
