@@ -1,130 +1,70 @@
-# Projeto 0636 — Infraestrutura IT em Laboratório
+# Projeto Final 0636 / 0638 - nabos.local
 
-Laboratório de infraestrutura Windows Server construído sobre VMware Workstation, com Active Directory, DHCP, IIS e backup centralizado via System Center DPM 2022.
+Conjunto de scripts PowerShell e Bash que automatizam a (re)construcao do laboratorio documentado no relatorio tecnico de 23 de abril de 2026.
 
----
+**Nao e uma ferramenta "1-click install":** varios passos exigem reboots, installers GUI (SQL, DPM, WAC) e execucao em VMs diferentes. Estes scripts automatizam o que `e` automatizavel e indicam pontos de paragem claros onde e preciso intervencao manual.
 
-## Visão Geral
-
-Este projeto documenta a implementação de um ambiente de infraestrutura IT completo em laboratório, com quatro servidores virtuais no domínio `nabos.local`. O objetivo foi cobrir os pilares fundamentais de uma infraestrutura Windows: identidade, rede, serviços web e backup.
-
----
-
-## Arquitetura
+## Estrutura
 
 ```
-nabos.local
-├── DC01DNS   — Domain Controller, DNS, DHCP
-├── DHCP01    — Servidor DHCP secundário
-├── WEB01     — Servidor Web IIS  (C:\Sites)
-└── BKP01     — Servidor de Backup (System Center DPM 2022)
+ProjetoFinal/
+├── CHANGELOG.md                      # v1.0 (plano) -> v2.0 (realidade)
+├── README.md                         # este ficheiro
+├── Configs/
+│   └── LabConfig.psd1                # config central - ponto unico de verdade
+├── Scripts/
+│   ├── Common.ps1                    # funcoes partilhadas
+│   ├── 01-Prepare-HyperVHost.ps1     # vSwitches + 5 VMs
+│   ├── 02-Configure-DC01.ps1         # baseline + promotion + DNS + AD + NAT
+│   ├── 03-Configure-DHCP01.ps1       # DHCP role + scope 172.16.0.0/24
+│   ├── 04-Configure-WEB01.ps1        # IIS + 2 sites + HTTPS + SNI
+│   ├── 05-Configure-BKP01.ps1        # DPM 2022 + SQL + File Server + FSRM
+│   ├── 06-Deploy-ZBX01.sh            # Ubuntu + Docker + Zabbix 7.0
+│   ├── 07-Install-ZabbixAgents.ps1   # agente em VMs Windows
+│   ├── 08-Configure-Security.ps1     # GPO_Seguranca_Base + DPM_Ports
+│   ├── 09-Configure-WAC.ps1          # Windows Admin Center na porta 6516
+│   ├── 10-Validate-Lab.ps1           # validacao final + relatorio
+│   ├── Deploy-All.ps1                # runbook (imprime a ordem)
+│   ├── Deploy-Sites.ps1              # copia conteudos para C:\Sites
+│   ├── Detect-SuspiciousLogins.ps1   # scheduled task - bloqueio automatico
+│   ├── Invoke-LabHealthCheck.ps1     # health check local (complemento Zabbix)
+│   └── Installers/
+│       └── SqlConfig.ini             # template unattended SQL Server 2022
+└── DEPRECATED/
+    ├── README.md                     # porque foram removidos
+    ├── 02-Configure-RTR01.ps1.bak
+    ├── Run-FullBackup.ps1.bak
+    ├── Run-IncrementalBackup.ps1.bak
+    └── 08-Integrate-Monitoring.ps1.bak
 ```
 
-### Requisitos de Hardware (por VM)
+## Infraestrutura alvo
 
-| Recurso | Valor |
-|---|---|
-| vCPUs | 2 |
-| RAM | 4 GB |
-| Hipervisor | VMware Workstation |
-| Sistema Operativo | Windows Server 2025 |
+| VM     | OS                   | IP           | Funcao principal                                    |
+|--------|----------------------|--------------|----------------------------------------------------|
+| DC01   | Windows Server 2025  | 172.16.0.10  | AD DS + DNS + NAT Gateway (dual NIC)               |
+| DHCP01 | Windows Server 2025  | 172.16.0.20  | DHCP Server                                         |
+| WEB01  | Windows Server 2025  | 172.16.0.30  | IIS + HTTPS + SNI (www + intranet)                 |
+| BKP01  | Windows Server 2025  | 172.16.0.40  | DPM 2022 + SQL 2022 Dev + File Server + FSRM + WAC |
+| ZBX01  | Ubuntu 22.04 LTS     | 172.16.0.50  | Zabbix 7.0 via Docker                              |
 
----
+Dominio: **nabos.local** (NetBIOS: NABOS). Sub-rede interna unica 172.16.0.0/24, NAT via DC01 para a rede externa.
 
-## Componentes Implementados
+## Como usar
 
-### DC01DNS — Active Directory, DNS e DHCP
-- Domínio `nabos.local` promovido com AD DS
-- Zonas DNS diretas e inversas configuradas
-- Servidor DHCP com scope dedicado à rede do laboratório
-- OUs estruturadas: `Servidores`, `Domain Controllers`, `Utilizadores`
+Uma vez no host:
+```powershell
+.\Scripts\Deploy-All.ps1
+```
+Isto **imprime** o runbook ordenado. Seguir os passos, correndo cada script na VM correta. Todos os scripts sao idempotentes - correr duas vezes e seguro.
 
-### DHCP01 — Servidor DHCP
-- Papel DHCP instalado e autorizado no AD
-- Failover/redundância com DC01DNS
+## Premissas
 
-### WEB01 — IIS Web Server
-- Internet Information Services instalado
-- Sites publicados em `C:\Sites`
-- Planeado: instalação de Zabbix Server para monitorização
+- O `LabConfig.psd1` e a fonte unica de verdade. Alterar aqui (IPs, passwords, nomes) antes de executar qualquer script.
+- Passwords em claro no config sao **apropriadas para lab** apenas. Em producao usa-se `SecretStore` ou Key Vault.
+- Instaladores GUI esperados pelos scripts de backup: ISO do SQL Server 2022 Developer, installer do DPM 2022, MSI do WAC.
+- .NET 3.5 (pre-req do DPM) requer a ISO do Windows Server 2025 montada para aceder a `D:\sources\sxs`.
 
-### BKP01 — System Center DPM 2022
-- SQL Server 2022 Standard como backend (instância `MSSQLSERVER`)
-  - Dados em `E:\MSSQL\` (~40 GB)
-  - Storage Pool DPM em `D:\` (~80 GB)
-- Grupo de Proteção **SERVERS** com as seguintes origens:
-  - DC01 — Pasta de ficheiros
-  - DC01 — System State (Active Directory)
-  - DHCP01 — System State
-  - WEB01 — `C:\Sites`
-- Todos os data sources em estado **OK** após Consistency Check concluído
+## Licenca / credito
 
----
-
-## Políticas de Grupo (GPO)
-
-| GPO | OUs Ligadas | Regras |
-|---|---|---|
-| `DPM_Ports` | Servidores, Domain Controllers | Inbound TCP 135, 445, 5718, 5719 |
-
----
-
-## Problemas Encontrados e Resoluções
-
-| Problema | Causa | Resolução |
-|---|---|---|
-| Login `sa` inativo no SQL | SQL instalado sem Mixed Mode | Ativar via T-SQL + corrigir `LoginMode=2` no registo |
-| `Restart-Service MSSQLSERVER` falha | Dependências ativas | Usar flag `-Force` |
-| Push do agente DPM para DHCP01 falha (erro 337) | Firewall / conectividade | Instalar `installagent.exe BKP01.nabos.local NABOS` diretamente no DHCP01 |
-| Erro de replicação DPM (ID 31209) | VSS Writer ausente | Instalar Windows Server Backup em DC01 e DHCP01 |
-| Porta 5719 bloqueada no DHCP01 | Regra de firewall inexistente | Criar regra manual de entrada para TCP 5719 |
-| Consistency Check falha (erro 902) | Esgotamento de recursos do host | Reduzir operações simultâneas de backup no laboratório |
-
----
-
-## Lições Aprendidas
-
-- O **DC01 deve ser o primeiro VM a arrancar** — a autenticação AD é exigida por todos os outros serviços
-- Em ambientes com recursos limitados, operações de backup simultâneas podem causar desconexões que parecem erros de aplicação
-- O DPM 2022 alterou a navegação da consola: o acesso a **Management > Agents** faz-se pelo botão **Add** no ribbon
-- `Initialize-Disk` pode ser ignorado quando o hipervisor já inicializou os discos em GPT — usar diretamente `New-Partition` + `Format-Volume`
-
----
-
-## Estado Atual
-
-| Componente | Estado |
-|---|---|
-| Active Directory / DNS / DHCP | Completo |
-| IIS Web Server | Completo |
-| DPM 2022 + SQL Server 2022 | Completo |
-| Grupo de Proteção SERVERS | Completo — todos os data sources OK |
-| GPO DPM_Ports | Completo |
-| Conta de serviço `SVC-DPM` | Pendente |
-| Zabbix Server (monitorização) | Planeado — WEB01 |
-
----
-
-## Próximos Passos
-
-1. Criar conta de serviço dedicada `SVC-DPM` na OU `Utilizadores`
-2. Instalar e configurar **Zabbix Server** em WEB01 para monitorização de todos os servidores do domínio
-
----
-
-## Tecnologias Utilizadas
-
-- Windows Server 2025
-- Active Directory Domain Services
-- DNS Server / DHCP Server
-- Internet Information Services (IIS)
-- System Center Data Protection Manager 2022
-- SQL Server 2022 Standard
-- VMware Workstation
-- Group Policy Management (GPO)
-
----
-
-## Autor
-
-Projeto desenvolvido como laboratório de infraestrutura IT para fins de aprendizagem e apresentação.
+Scripts adaptados a partir do plano inicial do grupo (v1.0, 13 abril 2026) para refletir a arquitetura entregue no relatorio tecnico (v2.0, 23 abril 2026). Grupo 1 - UC 0636/0638.
